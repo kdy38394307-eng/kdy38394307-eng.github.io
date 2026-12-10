@@ -835,3 +835,25 @@ button:disabled {
     max-height: 420px;
   }
 }
+
+/* 지난 추천곡 리스트: 찌그러짐 방지 + 안에서 스크롤 */
+.archive-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.archive-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  grid-auto-rows: max-content;
+}
+
+.archive-list li {
+  min-height: 64px;
+}
+
+.archive-more {
+  display: grid;
+  gap: 8px;
+}

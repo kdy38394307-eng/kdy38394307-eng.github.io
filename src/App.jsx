@@ -52,6 +52,14 @@ const recommendations = [
     ]
   },
   {
+    title: '꽃피는 봄이오면',
+    artist: 'BMK',
+    spotifyId: '1P5Ijjvm4fIpFs1hyArWSW',
+    notes: [
+    { type: 'review', text: '가사가 마음에 와닿는 걸 보니 나이가 든 것 같다.' }
+    ]
+  },
+  {
     title: '숲',
     artist: '최유리',
     spotifyId: '33xRp6ZX1DKraRFHR9ZDck',
@@ -60,21 +68,13 @@ const recommendations = [
     ]
   },
   {
-    title: '밤, 바다',
-    artist: '최유리',
-    spotifyId: '7zkut02u2ekBqbZeT395YF',
+    title: 'Until I Found You',
+    artist: 'Stephen Sanchez',
+    spotifyId: '0T5iIrXA4p5GsubkhuBIKV',
     notes: [
-    { type: 'lyric', text: '\"고마웠어 내 어린 밤들아.\"\n\"내가 옆에 있을게 넌 말없이 그냥 울어도 돼.\"' }
+    { type: 'lyric', text: 'I would never fall unless it is you I fall into' }
     ]
   },
-  {
-  title: 'Antifreeze',
-  artist: '검정치마',
-  spotifyId: '745W6tNeXVKjskHoCsMJvV',
-  notes: [
-    { type: 'review', text: '롤만할거같이 생겨놓고 존나 감성있게 잘만드네' }
-    ]
-},
 {
   title: '좋은 밤 좋은 꿈',
   artist: '너드커넥션',
@@ -116,6 +116,24 @@ const recommendations = [
     { type: 'review', text: '우리 조금만 더 성숙한 시기에 만날걸 그랬다.' }
     ]
 },
+{
+    title: '밤, 바다',
+    artist: '최유리',
+    spotifyId: '7zkut02u2ekBqbZeT395YF',
+    notes: [
+    { type: 'lyric', text: '\"고마웠어 내 어린 밤들아.\"\n\"내가 옆에 있을게 넌 말없이 그냥 울어도 돼.\"' }
+    ]
+  },
+  {
+  title: 'Antifreeze',
+  artist: '검정치마',
+  spotifyId: '745W6tNeXVKjskHoCsMJvV',
+  notes: [
+    { type: 'review', text: '롤만할거같이 생겨놓고 존나 감성있게 잘만드네' }
+    ]
+},
+
+
 ]
 
 const noteLabels = {
@@ -160,6 +178,16 @@ function daysBetween(startKey, endKey) {
 // - 시작일 전이면 0번(1번 곡)
 // - 곡이 모자라면 마지막 곡에서 멈춤 (새 곡을 추가하면 자동으로 이어짐)
 function getTodayIndex() {
+  // 개발 모드(npm run dev)에서만 동작해요. 배포본에서는 무시돼요.
+  // 주소 뒤에 ?day=30 을 붙이면 30번째 곡까지 공개된 상태로 볼 수 있어요.
+  if (import.meta.env.DEV) {
+    const param = new URLSearchParams(window.location.search).get('day')
+    const n = Number(param)
+    if (param && Number.isInteger(n) && n >= 1) {
+      return Math.min(n, recommendations.length) - 1
+    }
+  }
+
   const diff = daysBetween(START_DATE, todayKey())
   return Math.min(Math.max(diff, 0), recommendations.length - 1)
 }
@@ -184,8 +212,9 @@ function findKnownSong(songName) {
 
 function App() {
   const todayIndex = getTodayIndex()
-
+  
   const [selectedIndex, setSelectedIndex] = useState(todayIndex)
+  const [visibleCount, setVisibleCount] = useState(10)
   const [user, setUser] = useState(null)
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
@@ -210,6 +239,7 @@ function App() {
     .map((item, index) => ({ ...item, index }))
     .filter((item) => item.index <= todayIndex)
     .reverse()
+    const visibleArchive = archive.slice(0, visibleCount)
 
   // ---------- 익명 로그인 ----------
   useEffect(() => {
@@ -711,7 +741,7 @@ function App() {
           </div>
 
           <ol className="ranking-list archive-list">
-            {archive.map((item) => (
+            {visibleArchive.map((item) => (
               <li key={item.spotifyId}>
                 <button
                   type="button"
@@ -733,7 +763,30 @@ function App() {
                 </button>
               </li>
             ))}
-          </ol>
+                    </ol>
+
+          {archive.length > 10 && (
+            <div className="archive-more">
+              {visibleCount < archive.length && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setVisibleCount((count) => count + 10)}
+                >
+                  더보기 ({archive.length - visibleCount}곡 남음)
+                </button>
+              )}
+              {visibleCount > 10 && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => setVisibleCount(10)}
+                >
+                  접기
+                </button>
+              )}
+            </div>
+          )}
         </aside>
       </section>
     </main>
