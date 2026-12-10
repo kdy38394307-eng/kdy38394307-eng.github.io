@@ -15,6 +15,16 @@ import {
 import { auth, db } from './firebase'
 import './App.css'
 
+// ============================================================
+// 오늘의 곡 설정
+// ------------------------------------------------------------
+// START_DATE : 1번 곡이 올라가는 날 (YYYY-MM-DD, 한국 시간 기준)
+// 아래 recommendations 배열의 "순서"가 곧 1번, 2번, 3번... 입니다.
+// 매일 자정(한국 시간)이 지나면 다음 곡이 자동으로 오늘의 곡이 돼요.
+// 곡을 추가할 때는 배열의 "맨 아래"에 붙이세요. (순서가 바뀌면 번호도 바뀝니다)
+// ============================================================
+const START_DATE = '2026-12-10'
+
 const recommendations = [
   // noteType은 'review' | 'custom' | 'lyric' 중 하나 선택
   {
@@ -108,15 +118,12 @@ const recommendations = [
 },
 ]
 
-
-
-
 const noteLabels = {
   review: '주인장이 뽑은 최고의 감상평',
   lyric: '주목할 만한 가사',
   custom: '주인장의 감상평',
-  introduce: '곡 설명'
-};
+  introduce: '곡 설명',
+}
 
 const initialSubmission = {
   nickname: '',
@@ -135,10 +142,31 @@ const featuredStories = {
   ],
 }
 
+// 한국 시간 기준 오늘 날짜 (YYYY-MM-DD)
 function todayKey() {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',
   }).format(new Date())
+}
+
+// 두 날짜(YYYY-MM-DD) 사이의 일수 차이
+function daysBetween(startKey, endKey) {
+  const start = new Date(`${startKey}T00:00:00Z`)
+  const end = new Date(`${endKey}T00:00:00Z`)
+  return Math.round((end - start) / 86400000)
+}
+
+// 오늘이 몇 번째 곡인지 (0부터 시작하는 인덱스)
+// - 시작일 전이면 0번(1번 곡)
+// - 곡이 모자라면 마지막 곡에서 멈춤 (새 곡을 추가하면 자동으로 이어짐)
+function getTodayIndex() {
+  const diff = daysBetween(START_DATE, todayKey())
+  return Math.min(Math.max(diff, 0), recommendations.length - 1)
+}
+
+// 번호를 01, 02 형태로
+function formatNumber(index) {
+  return String(index + 1).padStart(2, '0')
 }
 
 function findKnownSong(songName) {
@@ -155,29 +183,35 @@ function findKnownSong(songName) {
 }
 
 function App() {
-  const [showRecommendation, setShowRecommendation] = useState(false)
-  const [recommendationIndex, setRecommendationIndex] = useState(0)
-  const [seenRecommendationIds, setSeenRecommendationIds] = useState([])
+  const todayIndex = getTodayIndex()
+
+  const [selectedIndex, setSelectedIndex] = useState(todayIndex)
   const [user, setUser] = useState(null)
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
-  const [likeRanking, setLikeRanking] = useState(
-    recommendations.map((music) => ({ ...music, likes: 0 })),
-  )
-  const [storyLikes, setStoryLikes] = useState({}) // { [storyId]: { liked: boolean, count: number } }
+  const [storyLikes, setStoryLikes] = useState({}) // { [storyId]: { liked, count } }
   const [likeLoading, setLikeLoading] = useState(false)
-  const [rankingLoading, setRankingLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [hasEntered, setHasEntered] = useState(false)
   const [showSubmitForm, setShowSubmitForm] = useState(false)
   const [submission, setSubmission] = useState(initialSubmission)
   const [submissionLoading, setSubmissionLoading] = useState(false)
   const [submissionMessage, setSubmissionMessage] = useState('')
-  const [stories, setStories] = useState(featuredStories[recommendations[0].spotifyId] || [])
+  const [stories, setStories] = useState(
+    featuredStories[recommendations[todayIndex].spotifyId] || [],
+  )
   const [storiesLoading, setStoriesLoading] = useState(false)
 
-  const music = recommendations[recommendationIndex]
+  const music = recommendations[selectedIndex]
+  const isToday = selectedIndex === todayIndex
 
+  // 지난 곡 목록: 오늘 곡까지만 공개 (미래 곡은 숨김), 최신순
+  const archive = recommendations
+    .map((item, index) => ({ ...item, index }))
+    .filter((item) => item.index <= todayIndex)
+    .reverse()
+
+  // ---------- 익명 로그인 ----------
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
@@ -192,6 +226,7 @@ function App() {
     return unsubscribe
   }, [])
 
+  // ---------- 선택한 곡의 좋아요 ----------
   useEffect(() => {
     if (!user) return
 
@@ -224,6 +259,7 @@ function App() {
     loadLikes()
   }, [music.spotifyId, user])
 
+  // ---------- 선택한 곡의 사연 ----------
   useEffect(() => {
     let cancelled = false
 
@@ -263,81 +299,44 @@ function App() {
     }
   }, [music.spotifyId])
 
-  async function loadLikeRanking() {
-    setRankingLoading(true)
-
-    try {
-      const ranking = await Promise.all(
-        recommendations.map(async (item) => {
-          const likes = await getCountFromServer(
-            query(
-              collection(db, 'likes'),
-              where('albumId', '==', item.spotifyId),
-            ),
-          )
-
-          return {
-            ...item,
-            likes: likes.data().count,
-          }
-        }),
-      )
-
-      setLikeRanking(
-        ranking.sort((first, second) => second.likes - first.likes).slice(0, 10),
-      )
-    } catch {
-      setMessage('인기 순위를 불러오지 못했습니다.')
-    } finally {
-      setRankingLoading(false)
-    }
-  }
-
-  async function loadStoryLikes(storyList) {
-  if (!user || storyList.length === 0) return
-
-  try {
-    const entries = await Promise.all(
-      storyList.map(async (story) => {
-        const likeId = `${story.id}_${user.uid}`
-
-        const [myLike, allLikes] = await Promise.all([
-          getDoc(doc(db, 'storyLikes', likeId)),
-          getCountFromServer(
-            query(
-              collection(db, 'storyLikes'),
-              where('storyId', '==', story.id),
-            ),
-          ),
-        ])
-
-        return [
-          story.id,
-          { liked: myLike.exists(), count: allLikes.data().count },
-        ]
-      }),
-    )
-
-    setStoryLikes((current) => ({
-      ...current,
-      ...Object.fromEntries(entries),
-    }))
-  } catch {
-    // 사연 공감 정보는 실패해도 화면 흐름을 막지 않도록 조용히 넘어감
-  }
-}
-
-useEffect(() => {
-  if (!user || stories.length === 0) return
-
-  loadStoryLikes(stories)
-}, [stories, user])
-
+  // ---------- 사연 공감 ----------
   useEffect(() => {
-    if (!user) return
+    if (!user || stories.length === 0) return
 
-    loadLikeRanking()
-  }, [user])
+    async function loadStoryLikes() {
+      try {
+        const entries = await Promise.all(
+          stories.map(async (story) => {
+            const likeId = `${story.id}_${user.uid}`
+
+            const [myLike, allLikes] = await Promise.all([
+              getDoc(doc(db, 'storyLikes', likeId)),
+              getCountFromServer(
+                query(
+                  collection(db, 'storyLikes'),
+                  where('storyId', '==', story.id),
+                ),
+              ),
+            ])
+
+            return [
+              story.id,
+              { liked: myLike.exists(), count: allLikes.data().count },
+            ]
+          }),
+        )
+
+        setStoryLikes((current) => ({
+          ...current,
+          ...Object.fromEntries(entries),
+        }))
+      } catch {
+        // 공감 정보는 실패해도 화면 흐름을 막지 않도록 조용히 넘어감
+      }
+    }
+
+    loadStoryLikes()
+  }, [stories, user])
 
   async function addLike() {
     if (!user || liked) return
@@ -355,82 +354,45 @@ useEffect(() => {
 
       setLiked(true)
       setLikeCount((currentCount) => currentCount + 1)
-      loadLikeRanking()
     } catch {
       setMessage('좋아요 저장에 실패했습니다. 다시 시도해 주세요.')
     }
   }
 
   async function addStoryLike(storyId) {
-  if (!user || storyLikes[storyId]?.liked) return
+    if (!user || storyLikes[storyId]?.liked) return
 
-  try {
-    const likeId = `${storyId}_${user.uid}`
+    try {
+      const likeId = `${storyId}_${user.uid}`
 
-    await setDoc(doc(db, 'storyLikes', likeId), {
-      storyId,
-      userId: user.uid,
-      createdAt: serverTimestamp(),
-    })
+      await setDoc(doc(db, 'storyLikes', likeId), {
+        storyId,
+        userId: user.uid,
+        createdAt: serverTimestamp(),
+      })
 
-    setStoryLikes((current) => ({
-      ...current,
-      [storyId]: {
-        liked: true,
-        count: (current[storyId]?.count || 0) + 1,
-      },
-    }))
-  } catch {
-    setMessage('공감 저장에 실패했습니다. 다시 시도해 주세요.')
-  }
-}
-
-  function showRandomRecommendation() {
-    const unseenRecommendations = recommendations.filter(
-      (item) => !seenRecommendationIds.includes(item.spotifyId),
-    )
-
-    if (unseenRecommendations.length === 0) {
-      setMessage('이번 접속에서 모든 추천곡을 다 봤어요. 새로 접속하면 다시 추천받을 수 있어요.')
-      return
+      setStoryLikes((current) => ({
+        ...current,
+        [storyId]: {
+          liked: true,
+          count: (current[storyId]?.count || 0) + 1,
+        },
+      }))
+    } catch {
+      setMessage('공감 저장에 실패했습니다. 다시 시도해 주세요.')
     }
-
-    const randomIndex = Math.floor(Math.random() * unseenRecommendations.length)
-    const nextMusic = unseenRecommendations[randomIndex]
-    const nextIndex = recommendations.findIndex(
-      (item) => item.spotifyId === nextMusic.spotifyId,
-    )
-
-    setShowRecommendation(true)
-    setRecommendationIndex(nextIndex)
-    setSeenRecommendationIds((currentIds) => [
-      ...currentIds,
-      nextMusic.spotifyId,
-    ])
-    setMessage('')
   }
 
-  function selectRecommendationById(spotifyId) {
-  const nextIndex = recommendations.findIndex(
-    (item) => item.spotifyId === spotifyId,
-  )
+  // 지난 곡 목록에서 곡 선택
+  function selectSong(index) {
+    setSelectedIndex(index)
+    setMessage('')
+    setShowSubmitForm(false)
 
-  if (nextIndex === -1) return
-
-  setShowRecommendation(true)
-  setRecommendationIndex(nextIndex)
-  setSeenRecommendationIds((currentIds) =>
-    currentIds.includes(spotifyId)
-      ? currentIds
-      : [...currentIds, spotifyId],
-  )
-  setMessage('')
-  setShowSubmitForm(false)
-
-  document
-    .querySelector('.music-column')
-    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
+    document
+      .querySelector('.music-column')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
   function updateSubmission(event) {
     const { name, value } = event.target
@@ -512,6 +474,7 @@ useEffect(() => {
     }
   }
 
+  // ---------- 첫 화면 (기존 그대로) ----------
   if (!hasEntered) {
     return (
       <main className="memory-landing">
@@ -563,17 +526,15 @@ useEffect(() => {
     )
   }
 
+  // ---------- 메인 화면 ----------
   return (
     <main className="app">
       <section className="main-hero">
-        <p className="eyebrow">TODAY'S MEMORY TRACK</p>
-        <h1>나만의 음악 추천</h1>
-        <p>오늘의 기분과 잘 맞는 한 곡을 랜덤으로 만나보세요.</p>
+        <p className="eyebrow">ONE SONG A DAY</p>
+        <h1>오늘의 한 곡</h1>
+        <p>하루에 한 곡, 오늘의 마음에 닿는 노래를 건네요.</p>
 
         <div className="hero-actions">
-          <button type="button" onClick={showRandomRecommendation}>
-            음악 추천받기
-          </button>
           <button
             type="button"
             className="secondary-button"
@@ -586,99 +547,103 @@ useEffect(() => {
 
       <section className="content-layout">
         <div className="music-column">
-          {showRecommendation ? (
-            <>
-              <section className="recommendation">
-                <div className="album-area">
-                  <iframe
-                    title={`${music.title} 앨범`}
-                    src={`https://open.spotify.com/embed/track/${music.spotifyId}?utm_source=generator`}
-                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                    loading="lazy"
-                  />
-                </div>
+          <section className="recommendation">
+            <div className="album-area">
+              <iframe
+                key={music.spotifyId}
+                title={`${music.title} 앨범`}
+                src={`https://open.spotify.com/embed/track/${music.spotifyId}?utm_source=generator`}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+              />
+            </div>
 
-                <div className="description-area">
-  <p className="category">TODAY'S PICK</p>                 
-  <h2>{music.title}</h2>
-  <p className="artist">{music.artist}</p>
-  
-  {music.notes.map((note, i) => (
-    <p className="curator-note" key={i}>
-      <span className="curator-label">{noteLabels[note.type]}</span>
-      <span className="curator-text">{note.text}</span>
-    </p>
-  ))}
+            <div className="description-area">
+              <p className="category">
+                {isToday ? "TODAY'S PICK" : 'PAST PICK'}
+              </p>
+              <p className="song-number">NO. {formatNumber(selectedIndex)}</p>
+              <h2>{music.title}</h2>
+              <p className="artist">{music.artist}</p>
 
+              {music.notes.map((note, i) => (
+                <p className="curator-note" key={i}>
+                  <span className="curator-label">{noteLabels[note.type]}</span>
+                  <span className="curator-text">{note.text}</span>
+                </p>
+              ))}
 
-                  <div className="button-group">
+              <div className="button-group">
+                <button
+                  type="button"
+                  className={liked ? 'like-button liked' : 'like-button'}
+                  onClick={addLike}
+                  disabled={!user || liked || likeLoading}
+                >
+                  {likeLoading
+                    ? '좋아요 불러오는 중...'
+                    : liked
+                      ? `♥ 좋아요 완료 · ${likeCount}`
+                      : `♡ 좋아요 · ${likeCount}`}
+                </button>
+
+                {!isToday && (
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => selectSong(todayIndex)}
+                  >
+                    오늘의 곡으로 돌아가기
+                  </button>
+                )}
+              </div>
+
+              {message && <p className="message">{message}</p>}
+            </div>
+          </section>
+
+          <section className="stories-card" aria-label={`${music.title} 사연`}>
+            <div className="story-heading">
+              <div>
+                <p className="category">LISTENER STORIES</p>
+                <h2>이 곡에 남겨진 이야기</h2>
+              </div>
+              <span>{stories.length}개의 사연</span>
+            </div>
+            <div
+              className={
+                stories.length > 2 ? 'story-window is-scrolling' : 'story-window'
+              }
+            >
+              <div className="story-track">
+                {stories.map((story) => (
+                  <article className="story-item" key={story.id}>
+                    <strong>{story.nickname}</strong>
+                    <p>{story.story}</p>
                     <button
                       type="button"
-                      className={liked ? 'like-button liked' : 'like-button'}
-                      onClick={addLike}
-                      disabled={!user || liked || likeLoading}
+                      className={
+                        storyLikes[story.id]?.liked
+                          ? 'story-like-button liked'
+                          : 'story-like-button'
+                      }
+                      onClick={() => addStoryLike(story.id)}
+                      disabled={!user || storyLikes[story.id]?.liked}
                     >
-                      {likeLoading
-                        ? '좋아요 불러오는 중...'
-                        : liked
-                          ? `♥ 좋아요 완료 · ${likeCount}`
-                          : `♡ 좋아요 · ${likeCount}`}
+                      {storyLikes[story.id]?.liked ? '👍 공감함' : '👍 공감'} ·{' '}
+                      {storyLikes[story.id]?.count ?? 0}
                     </button>
-
-                    <button type="button" onClick={showRandomRecommendation}>
-                      다른 추천 보기
-                    </button>
-                  </div>
-
-                  {message && <p className="message">{message}</p>}
-                </div>
-              </section>
-
-              <section className="stories-card" aria-label={`${music.title} 사연`}>
-                <div className="story-heading">
-                  <div>
-                    <p className="category">LISTENER STORIES</p>
-                    <h2>이 곡에 남겨진 이야기</h2>
-                  </div>
-                  <span>{stories.length}개의 사연</span>
-                </div>
-                <div className={stories.length > 2 ? 'story-window is-scrolling' : 'story-window'}>
-                  <div className="story-track">
-                    {stories.map((story) => (
-                      <article className="story-item" key={story.id}>
-  <strong>{story.nickname}</strong>
-  <p>{story.story}</p>
-  <button
-    type="button"
-    className={
-      storyLikes[story.id]?.liked
-        ? 'story-like-button liked'
-        : 'story-like-button'
-    }
-    onClick={() => addStoryLike(story.id)}
-    disabled={!user || storyLikes[story.id]?.liked}
-  >
-    {storyLikes[story.id]?.liked ? '👍 공감함' : '👍 공감'} ·{' '}
-    {storyLikes[story.id]?.count ?? 0}
-  </button>
-</article>
-                    ))}
-                  </div>
-                </div>
-                {storiesLoading && <p className="story-note">사연을 불러오는 중...</p>}
-              </section>
-            </>
-          ) : (
-            <section className="empty-card">
-              <p className="category">READY</p>
-              <h2>아직 고르지 않은 오늘의 한 곡</h2>
-              <p>
-                추천 버튼을 누르면 이번 접속에서 아직 나오지 않은 곡 중 하나를
-                랜덤으로 보여드릴게요.
+                  </article>
+                ))}
+              </div>
+            </div>
+            {storiesLoading && <p className="story-note">사연을 불러오는 중...</p>}
+            {!storiesLoading && stories.length === 0 && (
+              <p className="story-note">
+                아직 남겨진 이야기가 없어요. 첫 번째 이야기를 남겨볼까요?
               </p>
-              {message && <p className="message">{message}</p>}
-            </section>
-          )}
+            )}
+          </section>
 
           {showSubmitForm && (
             <section className="submission-card">
@@ -737,32 +702,38 @@ useEffect(() => {
           )}
         </div>
 
-        <aside className="ranking-card">
+        {/* ---------- 오른쪽: 지난 추천곡 리스트 ---------- */}
+        <aside className="ranking-card archive-card">
           <div className="ranking-header">
-            <p className="category">LIKE CHART</p>
-            <h2>인기 음악 Top 10</h2>
+            <p className="category">ARCHIVE</p>
+            <h2>지난 추천곡</h2>
+            <p className="archive-count">지금까지 {archive.length}곡</p>
           </div>
 
-          <ol className="ranking-list">
-  {likeRanking.map((item, index) => (
-    <li key={item.spotifyId}>
-      <button
-        type="button"
-        className="ranking-item-button"
-        onClick={() => selectRecommendationById(item.spotifyId)}
-      >
-        <span className="rank-number">{index + 1}</span>
-        <div>
-          <strong>{item.title}</strong>
-          <p>{item.artist}</p>
-        </div>
-        <span className="rank-like">{item.likes}</span>
-      </button>
-    </li>
-  ))}
-</ol>
-
-          {rankingLoading && <p className="ranking-note">순위 불러오는 중...</p>}
+          <ol className="ranking-list archive-list">
+            {archive.map((item) => (
+              <li key={item.spotifyId}>
+                <button
+                  type="button"
+                  className={
+                    item.index === selectedIndex
+                      ? 'ranking-item-button active'
+                      : 'ranking-item-button'
+                  }
+                  onClick={() => selectSong(item.index)}
+                >
+                  <span className="rank-number">{formatNumber(item.index)}</span>
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p>{item.artist}</p>
+                  </div>
+                  {item.index === todayIndex && (
+                    <span className="today-badge">TODAY</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ol>
         </aside>
       </section>
     </main>
