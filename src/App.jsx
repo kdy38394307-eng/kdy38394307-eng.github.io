@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth'
 import {
   collection,
@@ -24,6 +24,14 @@ import './App.css'
 // 곡을 추가할 때는 배열의 "맨 아래"에 붙이세요. (순서가 바뀌면 번호도 바뀝니다)
 // ============================================================
 const START_DATE = '2026-12-10'
+
+// ============================================================
+// 첫 화면 영상 주소
+// ------------------------------------------------------------
+// 방법 A) public 폴더에 intro.mp4 를 넣었다면 -> '/intro.mp4'
+// 방법 B) Firebase Storage 에 올렸다면 -> 다운로드 URL 전체를 붙여넣기
+// ============================================================
+const INTRO_VIDEO_URL = '/intro.mp4'
 
 const recommendations = [
   // noteType은 'review' | 'custom' | 'lyric' 중 하나 선택
@@ -222,6 +230,8 @@ function App() {
   const [likeLoading, setLikeLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [hasEntered, setHasEntered] = useState(false)
+  const [introStarted, setIntroStarted] = useState(false) // 입장 버튼을 눌렀는지
+  const introVideoRef = useRef(null)
   const [showSubmitForm, setShowSubmitForm] = useState(false)
   const [submission, setSubmission] = useState(initialSubmission)
   const [submissionLoading, setSubmissionLoading] = useState(false)
@@ -504,54 +514,55 @@ function App() {
     }
   }
 
-  // ---------- 첫 화면 (기존 그대로) ----------
+  // ---------- 첫 화면: 입장 버튼 -> 소리와 함께 영상 재생 ----------
+  // 버튼을 누르는 순간이 "사용자 동작"이라서 소리가 켜진 채로 재생할 수 있어요.
+  // 영상은 버튼 뒤에서 미리 불러오고 있다가, 누르면 바로 재생돼요.
+  // 영상이 끝나거나, 건너뛰기를 누르거나, 재생에 실패하면 메인 화면으로 넘어가요.
   if (!hasEntered) {
+    const startIntro = () => {
+      setIntroStarted(true)
+      const video = introVideoRef.current
+      if (!video) {
+        setHasEntered(true)
+        return
+      }
+      video.currentTime = 0
+      video.play().catch(() => setHasEntered(true))
+    }
+
     return (
-      <main className="memory-landing">
-        <div className="memory-overlay" />
+      <main className="intro-video-screen">
+        <video
+          ref={introVideoRef}
+          className="intro-video"
+          src={INTRO_VIDEO_URL}
+          playsInline
+          preload="auto"
+          onEnded={() => setHasEntered(true)}
+          onError={() => setHasEntered(true)}
+        />
 
-        <section className="memory-content">
-          <p className="memory-label">MUSIC & MEMORIES</p>
-
-          <h1>
-            음악 한 곡이
-            <br />
-            그날의 우리를 데려올 때
-          </h1>
-
-          <p className="memory-message">
-            지나간 계절, 함께 웃었던 순간,
-            <br />
-            그리고 아직 마음속에 남아 있는 이야기.
-            <br />
-            여러분의 추억을 음악으로 공유해 주세요.
-          </p>
-
-          <button
-            type="button"
-            className="enter-button"
-            onClick={() => setHasEntered(true)}
-          >
-            추억 속으로 들어가기 <span>→</span>
-          </button>
-        </section>
-
-        <section className="memory-gallery" aria-label="추억 사진">
-          <img
-            src="https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=700&q=80"
-            alt="함께 즐기는 음악 축제"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=700&q=80"
-            alt="친구들과 함께한 즐거운 순간"
-          />
-          <img
-            src="https://images.unsplash.com/photo-1511988617509-a57c8a288659?auto=format&fit=crop&w=700&q=80"
-            alt="소중한 사람들과의 추억"
-          />
-        </section>
-
-        <p className="scroll-note">SCROLL TO REMEMBER</p>
+        {!introStarted ? (
+          <div className="intro-start-layer">
+            <button
+              type="button"
+              className="enter-button"
+              onClick={startIntro}
+            >
+              추억 속으로 들어가기 <span>→</span>
+            </button>
+          </div>
+        ) : (
+          <div className="intro-controls">
+            <button
+              type="button"
+              className="intro-button"
+              onClick={() => setHasEntered(true)}
+            >
+              건너뛰기 →
+            </button>
+          </div>
+        )}
       </main>
     )
   }

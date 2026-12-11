@@ -857,3 +857,65 @@ button:disabled {
   display: grid;
   gap: 8px;
 }
+
+/* ========== 09. 첫 화면 영상 (새로 추가) ========== */
+
+.intro-video-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #000;
+}
+
+.intro-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover; /* 화면을 꽉 채움. 잘리는 게 싫으면 contain 으로 */
+}
+
+.intro-controls {
+  position: absolute;
+  right: 20px;
+  bottom: 24px;
+  display: flex;
+  gap: 10px;
+}
+
+.intro-button {
+  width: auto;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+
+.intro-button:hover:not(:disabled) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.9);
+  color: #111;
+  box-shadow: none;
+}
+
+@media (max-width: 700px) {
+  .intro-controls {
+    right: 14px;
+    bottom: 18px;
+  }
+}
+
+
+/* 입장 버튼 화면 (영상 위를 덮는 검은 레이어) */
+.intro-start-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
