@@ -31,7 +31,8 @@ const START_DATE = '2026-12-10'
 // 방법 A) public 폴더에 intro.mp4 를 넣었다면 -> '/intro.mp4'
 // 방법 B) Firebase Storage 에 올렸다면 -> 다운로드 URL 전체를 붙여넣기
 // ============================================================
-const INTRO_VIDEO_URL = '/intro.mp4'
+const INTRO_VIDEO_URL = '/intro.mp4' // 컴퓨터(가로 화면)용
+const INTRO_VIDEO_URL_MOBILE = '/intro-mobile.mp4' // 모바일(세로 화면)용
 
 const recommendations = [
   // noteType은 'review' | 'custom' | 'lyric' 중 하나 선택
@@ -232,6 +233,12 @@ function App() {
   const [hasEntered, setHasEntered] = useState(false)
   const [introStarted, setIntroStarted] = useState(false) // 입장 버튼을 눌렀는지
   const introVideoRef = useRef(null)
+  // 접속한 화면이 모바일 크기(700px 이하)면 모바일용 영상을 써요. 처음 한 번만 정해요.
+  const [introSrc] = useState(() =>
+    window.matchMedia('(max-width: 700px)').matches
+      ? INTRO_VIDEO_URL_MOBILE
+      : INTRO_VIDEO_URL,
+  )
   const [showSubmitForm, setShowSubmitForm] = useState(false)
   const [submission, setSubmission] = useState(initialSubmission)
   const [submissionLoading, setSubmissionLoading] = useState(false)
@@ -535,7 +542,7 @@ function App() {
         <video
           ref={introVideoRef}
           className="intro-video"
-          src={INTRO_VIDEO_URL}
+          src={introSrc}
           playsInline
           preload="auto"
           onEnded={() => setHasEntered(true)}
