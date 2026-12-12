@@ -53,13 +53,13 @@ const recommendations = [
     ]
   },
   {
-    title: 'Square (2017)',
-    artist: '백예린',
-    spotifyId: '0WZhf0isd4av5qlFfKknC3',
-    notes: [
-    { type: 'review', text: '저 이노래 외국유명 팝송인줄알고 1달동안 똥꼬쇼하면서 찾다가 음악찾기어플로 찾음...' }
+  title: '은방울',
+  artist: 'DANIEL',
+  spotifyId: '4gAIUEY7VkeiKQOPwIYaYb',
+  notes: [
+    { type: 'review', text: '우리 조금만 더 성숙한 시기에 만날걸 그랬다.' }
     ]
-  },
+},
   {
     title: '꽃피는 봄이오면',
     artist: 'BMK',
@@ -115,14 +115,6 @@ const recommendations = [
   spotifyId: '467zSU1hr4OF3Zq5zVX3Dt',
   notes: [
     { type: 'introduce', text: 'Here With  Me랑은 같은 샘플이고 두 곡 다 전혀 문제가 없는 곡' }
-    ]
-},
-{
-  title: '은방울',
-  artist: 'DANIEL',
-  spotifyId: '4gAIUEY7VkeiKQOPwIYaYb',
-  notes: [
-    { type: 'review', text: '우리 조금만 더 성숙한 시기에 만날걸 그랬다.' }
     ]
 },
 {
