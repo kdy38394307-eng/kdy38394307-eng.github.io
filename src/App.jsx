@@ -309,6 +309,7 @@ function App() {
           query(
             collection(db, 'songSubmissions'),
             where('songId', '==', music.spotifyId),
+            where('approved', '==', true),   // 사연 승인
           ),
         )
 
@@ -486,6 +487,7 @@ function App() {
           songTitle: knownSong?.title || nextSubmission.song,
           songArtist: knownSong?.artist || '',
           userId: user.uid,
+          approved: false,  
           createdAt: serverTimestamp(),
         })
         transaction.set(dailySubmissionRef, {
@@ -497,8 +499,8 @@ function App() {
       setSubmission(initialSubmission)
       setSubmissionMessage(
         knownSong
-          ? '추천과 사연이 저장됐어요. 같은 곡 아래에 함께 표시됩니다.'
-          : '추천이 저장됐어요. 등록된 곡 목록에 추가하면 메인 화면에서도 사연을 볼 수 있어요.',
+          ? '추천과 사연이 저장됐어요. 검토 후 같은 곡 아래에 함께 표시됩니다.'
+          : '추천이 저장됐어요. 등록된 곡이 목록에 추가하면 검토 후 메인 화면에서도 사연을 볼 수 있어요.',
       )
     } catch (error) {
       if (error.message === 'daily-limit') {
