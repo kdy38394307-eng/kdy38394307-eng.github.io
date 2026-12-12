@@ -269,9 +269,20 @@ button:disabled {
 
 .story-window {
   position: relative;
-  max-height: 210px;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, transparent, black 8%, black 90%, transparent);
+  max-height: 420px;       /* 이 곡에 남겨진 이야기 길이 조절 */
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.story-window::-webkit-scrollbar {
+  width: 6px;
+}
+
+.story-window::-webkit-scrollbar-thumb {
+  background: rgba(47, 111, 99, 0.25);
+  border-radius: 999px;
 }
 
 .story-track {
@@ -281,7 +292,7 @@ button:disabled {
 }
 
 .story-window.is-scrolling .story-track {
-  animation: story-scroll 16s ease-in-out infinite alternate;
+  animation: none;
 }
 
 .story-item {
